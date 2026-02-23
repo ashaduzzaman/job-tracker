@@ -1,0 +1,137 @@
+service: job-tracker
+
+frameworkVersion: "3"
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: ${env:SERVERLESS_PORT, 3002}
+    port: ${env:SERVERLESS_PORT, 3002}
+    websocketPort: ${env:SERVERLESS_WEBSOCKET_PORT, 3001}
+    lambdaPort: ${env:SERVERLESS_LAMBDA_PORT, 3001}
+    useDocker: false
+    docker:
+      network: bridge
+    stages:
+      - local
+      - dev
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: us-east-1
+  iamRoleStatements:
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:GetItem
+        - dynamodb:Scan
+        - ses:SendEmail
+      Resource: "*"
+
+functions:
+  # Scheduled scraping function
+  scrapeJobs:
+    handler: src/handler.scrapeJobs
+    events:
+      - schedule: rate(1 hour)
+    environment:
+      JOBS_TABLE: jobs-table
+      NOTIFICATION_EMAIL: your-email@example.com
+
+  # API endpoints
+  getAllJobs:
+    handler: src/api/handlers.getAllJobs
+    events:
+      - http:
+          path: jobs
+          method: get
+          cors: true
+
+  getJobById:
+    handler: src/api/handlers.getJobById
+    events:
+      - http:
+          path: jobs/{id}
+          method: get
+          cors: true
+
+  searchJobs:
+    handler: src/api/handlers.searchJobs
+    events:
+      - http:
+          path: jobs/search
+          method: get
+          cors: true
+
+  getJobsBySource:
+    handler: src/api/handlers.getJobsBySource
+    events:
+      - http:
+          path: jobs/source/{source}
+          method: get
+          cors: true
+
+  getJobsByCompany:
+    handler: src/api/handlers.getJobsByCompany
+    events:
+      - http:
+          path: jobs/company/{company}
+          method: get
+          cors: true
+
+  triggerScrape:
+    handler: src/api/handlers.triggerScrape
+    events:
+      - http:
+          path: scrape
+          method: post
+          cors: true
+
+  getScrapeStatus:
+    handler: src/api/handlers.getScrapeStatus
+    events:
+      - http:
+          path: scrape/status
+          method: get
+          cors: true
+
+  subscribeNotifications:
+    handler: src/api/handlers.subscribeNotifications
+    events:
+      - http:
+          path: notifications/subscribe
+          method: post
+          cors: true
+
+  unsubscribeNotifications:
+    handler: src/api/handlers.unsubscribeNotifications
+    events:
+      - http:
+          path: notifications/unsubscribe
+          method: post
+          cors: true
+
+  handleCors:
+    handler: src/api/handlers.handleCors
+    events:
+      - http:
+          path: /{any+}
+          method: options
+          cors: true
+
+resources:
+  Resources:
+    JobsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: jobs-table
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        BillingMode: PAY_PER_REQUEST
